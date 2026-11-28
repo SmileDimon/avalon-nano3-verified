@@ -1,0 +1,74 @@
+<!--
+  Патч для /mnt/heater/www/html/overview.html  (дашборд Avalon)
+
+  Что делает:
+    • показывает Best Share (как есть и эквивалент в хешах: BestShare × 2^32);
+    • показывает MHS 5s в TH/s (дублирует «Real-time Hashrate», если нужно);
+    • обновляется каждые 15 секунд через JSONP-агент на вашем ПК/сервере.
+
+  Почему через агент: родной get_home.cgi НЕ отдаёт Best Share/MHS 5s —
+  в JSON есть только elapsed, av, url, worker, accepted, reject, temperature,
+  fan, fanr, hash_5m (TH/s), minerstatus, hasboard и т.п. Поэтому страница
+  подтягивает маленький JSONP-скрипт с agent_dashboard.py.
+
+  Куда вставлять:
+    в overview.html найдите блок «Average Hashrate» (строка ~673):
+        <div class="title">Average Hashrate</div>
+        <div class="val" id="average">0.00</div>
+        <div class="unit">THS</div>
+    и вставьте ВЕСЬ блок ниже сразу ПОСЛЕ закрывающего </div> этого блока
+    (внутри той же .box-колонки). Затем сохраните файл — перезагрузка не нужна.
+
+  Адрес агента замените, если он не 127.0.0.1:8088.
+-->
+<div class="box" id="oc_extra_box">
+  <div class="title">Best Share / MHS 5s</div>
+  <div class="val" id="best_share_val" style="font-size: 0.28rem;">--</div>
+  <div style="font-size: 0.13rem; opacity: 0.8; margin-top: 0.06rem;">
+    <span id="mhs5_val">--</span> · <span id="oc_state">--</span>
+  </div>
+</div>
+<script>
+(function () {
+  var AGENT = "http://127.0.0.1:8088";   // <-- поменяйте на адрес вашего агента
+
+  function fmtNum(n) {
+    return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+  }
+
+  // вызывается JSONP-ответом агента
+  window.dashboardExtra = function (d) {
+    var bs = document.getElementById("best_share_val");
+    if (bs) {
+      if (d && d.ok && d.best_share) {
+        bs.innerHTML = fmtNum(d.best_share) +
+          ' <span style="font-size:0.7em;opacity:0.75">(' + d.eq_fmt + ' экв.)</span>';
+      } else {
+        bs.innerHTML = "н/д";
+      }
+    }
+    var m = document.getElementById("mhs5_val");
+    if (m) m.innerHTML = (d && d.ok && d.mhs5) ? d.mhs5_fmt : "MHS 5s: н/д";
+    var s = document.getElementById("oc_state");
+    if (s && d && d.ok) {
+      s.innerHTML = "Air Speed " + (d.worklevel !== null ? d.worklevel : "?") +
+                    (d.sf0 ? " · " + d.sf0 : "") +
+                    (d.tmax ? " · " + d.tmax + "°C" : "");
+    }
+  };
+
+  function refresh() {
+    var old = document.getElementById("dashboard_extra_script");
+    if (old) old.remove();
+    var s = document.createElement("script");
+    s.id = "dashboard_extra_script";
+    s.src = AGENT + "/dashboard.js?t=" + Date.now();
+    s.onerror = function () { /* агент выключен — просто не обновляем */ };
+    document.body.appendChild(s);
+  }
+
+  refresh();
+  setInterval(refresh, 15000);
+})();
+</script>
+<!-- /патч -->
